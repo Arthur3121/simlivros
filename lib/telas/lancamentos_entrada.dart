@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simlivros/conexao_banco.dart';
 import 'package:simlivros/widget/campo_pesquisa.dart';
-import 'package:sql_conn/sql_conn.dart'; // Ajuste o caminho conforme sua pasta
+import 'dart:convert'; // ADICIONADO: Necessário para converter o texto do banco em JSON
 
 class LancamentosEntrada extends StatefulWidget {
   const LancamentosEntrada({super.key});
@@ -34,28 +34,36 @@ class _LancamentosEntradaState extends State<LancamentosEntrada> {
   }
 
   // ===========================================================================
-  // 2. AQUI FICA O SEU SELECT DO SQL SERVER (EXCLUSIVO DESTA TELA)
+  // 2. AQUI FICA O SEU SELECT DO SQL SERVER ADAPTADO PARA WINDOWS
   // ===========================================================================
   Future<void> _consultarSqlServer(String termo) async {
     final ehNumero = int.tryParse(termo) != null;
     String queryCompleta = "";
 
+    // DICA: Ajuste o nome das tabelas/colunas abaixo conforme o seu banco real do SQL Server
     if (ehNumero) {
-      queryCompleta = "SELECT * FROM Liv_Entradas WHERE Documento = '$termo'";
+      queryCompleta = "SELECT * FROM Liv_Entradas WHERE Documento like '%$termo%'";
     } else {
-      queryCompleta = "SELECT * FROM lancamentos_entrada WHERE fornecedor LIKE '%$termo%'";
+      queryCompleta = "SELECT * FROM Liv_Entradas WHERE fornecedor LIKE '%$termo%'";
     }
 
     print('Enviando para o SQL Server: $queryCompleta');
 
     try {
-
+      // 1. Abre a conexão usando o novo serviço estável do Windows
       await SqlServerService.conectar();
 
+      // 2. CORRIGIDO: Executa a query usando o método 'getData' do mssql_connection
+      String resultadoJson = await SqlServerService.banco.getData(queryCompleta);
 
-      var dadosBanco = await SqlConn.read("simlivros_session", queryCompleta);
+      // 3. CORRIGIDO: Converte a String de texto puro do banco para um Mapa estruturado do Dart
+      final Map<String, dynamic> dadosMapeados = jsonDecode(resultadoJson);
 
-      print('DADOS REAIS DO SQL SERVER: $dadosBanco');
+      // O pacote mssql_connection organiza o retorno em chaves. Pegamos a chave 'rows' que são as linhas.
+      List<dynamic> linhasDoBanco = dadosMapeados['rows'] ?? [];
+
+      // 4. PRINT DA VITÓRIA: Aqui vão aparecer as linhas verdadeiras da sua tabela
+      print('DADOS REAIS DO SQL SERVER: $linhasDoBanco');
 
     } catch (e) {
       print('Erro ao conectar ou rodar no SQL Server: $e');
